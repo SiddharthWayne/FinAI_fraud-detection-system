@@ -1,0 +1,81 @@
+version: '3.8'
+
+# Development Docker Compose - with hot reload and debugging
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:14-alpine
+    container_name: finai-postgres-dev
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-VH_Hack}
+      POSTGRES_USER: ${PGUSER:-postgres}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-changeme}
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./backend/database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./data:/data:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - finai-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API (Development mode with hot reload)
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.dev
+    container_name: finai-backend-dev
+    environment:
+      - PGHOST=postgres
+      - PGPORT=5432
+      - PGDATABASE=${PGDATABASE:-VH_Hack}
+      - PGUSER=${PGUSER:-postgres}
+      - PGPASSWORD=${PGPASSWORD:-changeme}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - DEBUG=true
+    volumes:
+      - ./backend:/app/backend
+      - ./backend/ml/models:/app/backend/ml/models
+      - ./.env:/app/.env
+    ports:
+      - "8000:8000"
+    networks:
+      - finai-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn backend.app.main:api --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+
+  # Frontend (Development mode with hot reload)
+  frontend:
+    image: node:18-alpine
+    container_name: finai-frontend-dev
+    working_dir: /app
+    environment:
+      - VITE_API_BASE=http://localhost:8000
+    volumes:
+      - ./frontend/sentinel-ai:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    networks:
+      - finai-network
+    depends_on:
+      - backend
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    restart: unless-stopped
+
+volumes:
+  postgres_dev_data:
+    driver: local
+
+networks:
+  finai-network:
+    driver: bridge

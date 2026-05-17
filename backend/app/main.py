@@ -17,7 +17,7 @@ from langchain.schema import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph.graph import START, END
 from langgraph.graph import StateGraph
-import fraud_scorer
+from backend.core import fraud_scorer
 
 # --- Environment setup -----------------------------------------------------
 load_dotenv()
